@@ -8,8 +8,7 @@
   },
   "scripts": {
     "start": "node lib/server.js",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "prepare": "chmod +x bin/gtags-mcp"
+    "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [
     "mcp",
@@ -26,7 +25,9 @@
   ],
   "author": "Ryo Kanbayashi",
   "license": "MIT",
-  "dependencies": {},
+  "dependencies": {
+    "iconv-lite": "^0.7.3"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/ryogrid/gtags-mcp.git"
