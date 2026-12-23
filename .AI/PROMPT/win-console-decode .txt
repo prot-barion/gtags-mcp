@@ -1,0 +1,19 @@
+Update this `gtags-mcp` repository so `search_pattern` accurately finds Cyrillic and other non-ASCII text in UTF-8 repositories on Windows (where `global.exe` receives command-line arguments in the system ANSI code page, e.g., Windows-1251, while source files on disk are UTF-8).
+
+### 1. Dependencies
+- Ensure `iconv-lite` is installed in `package.json` (run `npm install iconv-lite` if not already present).
+
+### 2. Detect System Code Page & Encode `search_pattern` Arguments for Win32
+In `lib/server.js`:
+1. At startup, determine the Windows system ANSI code page once via PowerShell `[System.Text.Encoding]::Default.CodePage` (using `execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[System.Text.Encoding]::Default.CodePage'], { encoding: 'utf8', windowsHide: true })`), mapping `'65001'` or non-Windows platforms to `'utf8'`, and numeric code pages like `'1251'` to `'win1251'` (verified with `iconv.encodingExists`).
+2. Add a helper `encodeArgAsUtf8(pattern)` that prepares a UTF-8 search pattern for `spawn('global', ...)` on Windows:
+   - When `SYSTEM_ENCODING === 'utf8'`, return `pattern` unchanged.
+   - Otherwise, take `Buffer.from(pattern, 'utf8')` and map byte-by-byte through `SYSTEM_ENCODING` (`iconv.decode(singleByte, SYSTEM_ENCODING)`): if round-tripping `iconv.encode(ch, SYSTEM_ENCODING)` reproduces the exact byte, keep `ch`; otherwise (for unmapped bytes such as `0x98` in `win1251`, which occurs in UTF-8 Cyrillic letters `'И'` and `'ш'`), substitute `'.'` (single-character wildcard in `global -g` POSIX regex).
+3. In `searchPattern(pattern)`:
+   - Pass `encodeArgAsUtf8(pattern)` with `['-x', '-g', '-e', preparedPattern]`.
+   - Update line parsing in `searchPattern` (and `getReferences`) from `line.split(/\s+/, 4)` to `line.match(/^\S+\s+(\d+)\s+(\S+)\s+(.*)$/)` so the full matching code line is returned instead of truncating at the first space.
+4. In `runGlobalWithRecovery(args, options)`:
+   - Only trigger `this.rebuildGtagsDatabase()` if `GTAGS` does not exist on disk (`fs.access(path.join(this.projectDir, 'GTAGS'))` fails); if `GTAGS` exists, rethrow the `global` error instead of wiping and rebuilding the entire index.
+
+### 3. Verification
+- Run a quick stdio JSON-RPC test against `bin/gtags-mcp` on a temporary UTF-8 directory (cleaning up any temporary test artifacts afterward) confirming that `search_pattern` finds Cyrillic strings including `'И'` / `'ш'` (e.g., `"Искать Само"`) in UTF-8 files without rebuilding `GTAGS`.
